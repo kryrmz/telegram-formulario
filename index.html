@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<script>window.__hashInicial = location.hash;</script>
 <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Formulario</title>
@@ -73,16 +74,36 @@
 // Telegram.WebApp.sendData y no se guardan aqui.
 const tg = window.Telegram && window.Telegram.WebApp;
 
-function leerSpec() {
-  const h = location.hash.slice(1);
-  if (!h) return null;
+// Telegram agrega sus propios datos al fragmento (tgWebAppData=...&...), y su script puede
+// limpiarlo; por eso se lee el fragmento guardado antes de cargarlo. Se acepta "#<spec>",
+// "#f=<spec>" mezclado con los datos de Telegram, o "?f=<spec>".
+function decodificar(b64url) {
   try {
-    const b64 = h.replace(/-/g, '+').replace(/_/g, '/');
+    let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
     const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
+    const spec = JSON.parse(new TextDecoder().decode(bytes));
+    return spec && Array.isArray(spec.f) ? spec : null;
   } catch (e) {
     return null;
   }
+}
+
+function leerSpec() {
+  const candidatos = [];
+  const q = new URLSearchParams(location.search).get('f');
+  if (q) candidatos.push(q);
+  for (const h of [window.__hashInicial || '', location.hash]) {
+    for (const parte of h.replace(/^#/, '').split('&')) {
+      if (!parte || parte.startsWith('tgWebApp')) continue;
+      candidatos.push(parte.startsWith('f=') ? decodeURIComponent(parte.slice(2)) : parte);
+    }
+  }
+  for (const c of candidatos) {
+    const spec = decodificar(c);
+    if (spec) return spec;
+  }
+  return null;
 }
 
 function el(tag, attrs, text) {
