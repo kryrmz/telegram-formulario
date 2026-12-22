@@ -66,11 +66,11 @@
 <p id="aviso"></p>
 
 <script>
-// El formulario viene en el fragmento del enlace (#...), en JSON codificado en base64url:
+// El formulario viene en el enlace (?f=... o #...), en JSON codificado en base64url:
 // { "t": "Titulo", "d": "Descripcion", "b": "Texto del boton",
 //   "f": [ { "k": "clave", "l": "Etiqueta", "y": "text|textarea|number|date|select|multi",
 //            "o": ["opcion", ...], "r": true, "p": "pista" } ] }
-// El fragmento no viaja al servidor que publica la pagina. Las respuestas vuelven al bot con
+// El bot lo manda en ?f= (Telegram reemplaza el fragmento). Las respuestas vuelven al bot con
 // Telegram.WebApp.sendData y no se guardan aqui.
 const tg = window.Telegram && window.Telegram.WebApp;
 
