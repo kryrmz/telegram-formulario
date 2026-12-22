@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Formulario</title>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --fg: var(--tg-theme-text-color, #1b1b1b);
+    --hint: var(--tg-theme-hint-color, #707579);
+    --field: var(--tg-theme-secondary-bg-color, #f2f2f5);
+    --accent: var(--tg-theme-button-color, #2a7ae2);
+    --accent-fg: var(--tg-theme-button-text-color, #ffffff);
+    --error: var(--tg-theme-destructive-text-color, #d14343);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 16px 96px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 17px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--hint); margin: 0 0 20px; font-size: 15px; }
+  .campo { margin-bottom: 18px; }
+  label.titulo { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .req { color: var(--hint); font-weight: 400; }
+  input[type=text], input[type=number], input[type=date], textarea, select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--fg);
+    font: inherit;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  .opcion {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px; margin-bottom: 6px;
+    border-radius: 10px; background: var(--field);
+  }
+  .opcion input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+  .error { color: var(--error); font-size: 14px; margin-top: 4px; display: none; }
+  .campo.mal .error { display: block; }
+  .campo.mal input, .campo.mal textarea, .campo.mal select { border-color: var(--error); }
+  #enviar {
+    display: none; width: 100%; padding: 14px; margin-top: 8px;
+    border: 0; border-radius: 10px;
+    background: var(--accent); color: var(--accent-fg);
+    font: inherit; font-weight: 600;
+  }
+  #aviso { color: var(--hint); }
+</style>
+</head>
+<body>
+<h1 id="titulo">Formulario</h1>
+<p class="sub" id="sub"></p>
+<form id="form" novalidate></form>
+<button id="enviar" type="button">Enviar</button>
+<p id="aviso"></p>
+
+<script>
+// El formulario viene en el fragmento del enlace (#...), en JSON codificado en base64url:
+// { "t": "Titulo", "d": "Descripcion", "b": "Texto del boton",
+//   "f": [ { "k": "clave", "l": "Etiqueta", "y": "text|textarea|number|date|select|multi",
+//            "o": ["opcion", ...], "r": true, "p": "pista" } ] }
+// El fragmento no viaja al servidor que publica la pagina. Las respuestas vuelven al bot con
+// Telegram.WebApp.sendData y no se guardan aqui.
+const tg = window.Telegram && window.Telegram.WebApp;
+
+function leerSpec() {
+  const h = location.hash.slice(1);
+  if (!h) return null;
+  try {
+    const b64 = h.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (e) {
+    return null;
+  }
+}
+
+function el(tag, attrs, text) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+const spec = leerSpec();
+const form = document.getElementById('form');
+const campos = [];
+
+if (!spec || !Array.isArray(spec.f) || spec.f.length === 0) {
+  document.getElementById('aviso').textContent = 'Este enlace no trae un formulario.';
+} else {
+  document.getElementById('titulo').textContent = spec.t || 'Formulario';
+  document.title = spec.t || 'Formulario';
+  if (spec.d) document.getElementById('sub').textContent = spec.d;
+
+  spec.f.forEach((f, i) => {
+    const id = 'c' + i;
+    const caja = el('div', { class: 'campo' });
+    const titulo = el('label', { class: 'titulo', for: id }, f.l || f.k);
+    if (!f.r) titulo.appendChild(el('span', { class: 'req' }, ' (opcional)'));
+    caja.appendChild(titulo);
+    const tipo = f.y || 'text';
+    let leer;
+
+    if (tipo === 'select' || tipo === 'multi') {
+      const nombre = 'g' + i;
+      (f.o || []).forEach((op, j) => {
+        const fila = el('label', { class: 'opcion' });
+        const inp = el('input', { type: tipo === 'multi' ? 'checkbox' : 'radio', name: nombre, value: op, id: j === 0 ? id : nombre + j });
+        fila.appendChild(inp);
+        fila.appendChild(el('span', {}, op));
+        caja.appendChild(fila);
+      });
+      leer = () => {
+        const marcados = [...caja.querySelectorAll('input:checked')].map(x => x.value);
+        return tipo === 'multi' ? marcados : (marcados[0] || '');
+      };
+    } else {
+      const inp = tipo === 'textarea' ? el('textarea', { id }) : el('input', { id, type: tipo === 'number' || tipo === 'date' ? tipo : 'text' });
+      if (tipo === 'number') inp.setAttribute('inputmode', 'decimal');
+      if (f.p) inp.setAttribute('placeholder', f.p);
+      caja.appendChild(inp);
+      leer = () => inp.value.trim();
+    }
+
+    caja.appendChild(el('div', { class: 'error' }, 'Falta este dato.'));
+    form.appendChild(caja);
+    campos.push({ f, caja, leer });
+  });
+
+  const enviar = () => {
+    const datos = {};
+    let primeroMal = null;
+    for (const c of campos) {
+      const v = c.leer();
+      const vacio = Array.isArray(v) ? v.length === 0 : v === '';
+      c.caja.classList.toggle('mal', !!c.f.r && vacio);
+      if (c.f.r && vacio && !primeroMal) primeroMal = c.caja;
+      if (!vacio) datos[c.f.k] = v;
+    }
+    if (primeroMal) {
+      primeroMal.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+      return;
+    }
+    const texto = JSON.stringify(datos);
+    if (new TextEncoder().encode(texto).length > 4096) {
+      document.getElementById('aviso').textContent = 'La respuesta es demasiado larga. Acorte los textos.';
+      return;
+    }
+    if (tg && tg.sendData) {
+      tg.sendData(texto);
+    } else {
+      document.getElementById('aviso').textContent = 'Abra este formulario desde el boton del bot en Telegram.';
+    }
+  };
+
+  const textoBoton = spec.b || 'Enviar';
+  if (tg && tg.MainButton) {
+    tg.ready();
+    tg.expand();
+    tg.MainButton.setText(textoBoton);
+    tg.MainButton.onClick(enviar);
+    tg.MainButton.show();
+  } else {
+    const b = document.getElementById('enviar');
+    b.textContent = textoBoton;
+    b.style.display = 'block';
+    b.addEventListener('click', enviar);
+  }
+}
+</script>
+</body>
+</html>
